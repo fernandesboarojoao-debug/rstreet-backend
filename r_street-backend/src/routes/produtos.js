@@ -1,5 +1,6 @@
 // src/routes/produtos.js
 const express = require('express');
+const crypto = require('node:crypto');
 const router  = express.Router();
 const { requireAdmin } = require('../middleware/adminAuth');
 
@@ -69,7 +70,7 @@ function cleanHttpUrl(value) {
   if (clean.length > 2048) return null;
   try {
     const url = new URL(clean);
-    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
   } catch {
     return null;
   }
@@ -132,17 +133,11 @@ function cleanProductPayload(input = {}, { partial = false } = {}) {
   return payload;
 }
 
-function sanitizeFileName(name = 'produto.jpg') {
-  const ext = (name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-  const base = name
-    .replace(/\.[^.]+$/, '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40) || 'produto';
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${base}.${ext}`;
+function sanitizeFileName(mime) {
+  const ext = { 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp',
+    'video/mp4':'mp4', 'video/webm':'webm', 'video/quicktime':'mov' }[mime];
+  if (!ext) throw new Error('Formato de arquivo invalido.');
+  return `${crypto.randomUUID()}.${ext}`;
 }
 
 function parseDataUrl(dataUrl) {
@@ -234,7 +229,7 @@ async function uploadStorageObject(path, buffer, mime) {
       Authorization: 'Bearer ' + SUPABASE_KEY,
       'Content-Type': mime,
       'Cache-Control': '31536000',
-      'x-upsert': 'true',
+      'x-upsert': 'false',
     },
     body: buffer,
   });
@@ -261,7 +256,7 @@ router.get('/:id/variantes', async (req, res) => {
 router.post('/upload-image', async (req, res) => {
   const { dataUrl, name } = req.body || {};
   const { mime, buffer } = parseMediaDataUrl(dataUrl, name);
-  const path = sanitizeFileName(name);
+  const path = sanitizeFileName(mime);
   const url = await uploadStorageObject(path, buffer, mime);
   res.json({ url, path });
 });

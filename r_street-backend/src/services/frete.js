@@ -21,9 +21,9 @@ function calcularOpcoesFrete(endereco = {}) {
   if (uf === 'SP' && cidadeNorm === 'sao jose do rio pardo') {
     return [FRETE_REGRAS.retirada, FRETE_REGRAS.local];
   }
-  if (uf === 'SP') return [FRETE_REGRAS.sp];
-  if (['MG', 'RJ', 'PR'].includes(uf)) return [FRETE_REGRAS.regional];
-  return [FRETE_REGRAS.nacional];
+  const entrega = uf === 'SP' ? FRETE_REGRAS.sp
+    : ['MG', 'RJ', 'PR'].includes(uf) ? FRETE_REGRAS.regional : FRETE_REGRAS.nacional;
+  return [FRETE_REGRAS.retirada, entrega];
 }
 
 function calcularFreteSeguro(frete = {}, endereco = {}) {

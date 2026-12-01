@@ -13,7 +13,7 @@ function loadRoutes(reply = () => ({ ok: true, data: [] })) {
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/routes/produtos.js'), 'utf8'), {
     module: { exports: {} }, process: { env: {} }, URL, Buffer,
-    require: name => name === 'express' ? { Router: () => router } : { requireAdmin() {} },
+    require: name => name === 'express' ? { Router: () => router } : name === 'node:crypto' ? require(name) : { requireAdmin() {} },
     fetch: async (url, options = {}) => {
       calls.push({ url, ...options });
       const response = reply(url, options);
@@ -64,4 +64,29 @@ test('editing product details cannot overwrite the stock total of its variants',
   assert.ok(patch);
   assert.equal(Object.hasOwn(JSON.parse(patch.body), 'estoque'), false);
   assert.equal(JSON.parse(patch.body).nome, 'Produto atualizado');
+});
+
+test('uploads use generated names and validated media extensions, never the supplied filename', async () => {
+  const { routes, calls } = loadRoutes();
+  const upload = routes.get('post /upload-image');
+  const png = Buffer.from('89504e470d0a1a0a00000000','hex').toString('base64');
+  for (const name of ['arquivo.html', '../../arquivo.svg', 'foto.png:malicioso', null]) {
+    const res = response();
+    await upload({body:{name,dataUrl:`data:image/png;base64,${png}`}},res);
+    assert.match(res.data.path,/^[a-f0-9-]{36}\.png$/);
+    assert.equal(calls.at(-1).headers['x-upsert'],'false');
+    assert.equal(calls.at(-1).headers['Content-Type'],'image/png');
+  }
+  assert.equal(new Set(calls.map(c=>c.url)).size,4);
+  const before = calls.length;
+  await assert.rejects(upload({body:{name:'foto.png',dataUrl:'data:image/png;base64,PGh0bWw+YWJjZGVmZ2g='}},response()), /conteudo/);
+  assert.equal(calls.length,before);
+});
+
+test('product media URLs do not retain embedded usernames or passwords', async () => {
+  const {routes,calls}=loadRoutes();
+  await routes.get('post /')({body:{nome:'Teste',imagem_url:'https://user:secret@example.com/x.png',imagens:['https://example.com/ok.png','https://user@example.com/x.png']}},response());
+  const payload=JSON.parse(calls[0].body);
+  assert.equal(payload.imagem_url,null);
+  assert.deepEqual(payload.imagens,['https://example.com/ok.png']);
 });
