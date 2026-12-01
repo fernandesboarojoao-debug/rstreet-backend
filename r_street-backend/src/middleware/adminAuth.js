@@ -25,6 +25,17 @@ function isAdminAuthConfigured() {
   return Boolean(getSecret() && getAdminPassword());
 }
 
+function adminSecurityStatus(env = process.env) {
+  return {
+    session_minutes: TOKEN_TTL_MS / 60000,
+    dedicated_token_secret: String(env.ADMIN_TOKEN_SECRET || '').length >= MIN_SECRET_LENGTH,
+    password_configured: Boolean(env.SENHA_ADMIN),
+    login_store: env.NODE_ENV === 'production' || env.RENDER === 'true' || env.ADMIN_LOGIN_STORE === 'supabase'
+      ? 'shared_required' : 'local',
+    two_factor: false,
+  };
+}
+
 function sign(payload) {
   const secret = getSecret();
   if (!secret) return '';
@@ -82,4 +93,5 @@ module.exports = {
   verifyAdminToken,
   getAdminPassword,
   isAdminAuthConfigured,
+  adminSecurityStatus,
 };

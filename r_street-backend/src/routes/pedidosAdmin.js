@@ -1,7 +1,7 @@
 // src/routes/pedidosAdmin.js
 const express = require('express');
 const router  = express.Router();
-const { requireAdmin } = require('../middleware/adminAuth');
+const { requireAdmin, adminSecurityStatus } = require('../middleware/adminAuth');
 const { notificarPedido } = require('../services/notificacoes');
 const { loadMetrics } = require('../services/metricas');
 const notifications = require('../services/notificacoes');
@@ -40,11 +40,10 @@ function safeOptionalHttpUrl(value) {
 function cleanPublicUrl(value, fallback = null, maxLength = 1000) {
   const clean = String(value || '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
   if (!clean || clean.length > maxLength || clean.includes('\\')) return fallback;
-  if (clean.startsWith('//')) return `https:${clean}`;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(clean)) {
+  if (clean.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(clean)) {
     try {
-      const parsed = new URL(clean);
-      return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : fallback;
+      const parsed = new URL(clean.startsWith('//') ? `https:${clean}` : clean);
+      return ['http:', 'https:'].includes(parsed.protocol) && !parsed.username && !parsed.password ? parsed.href : fallback;
     } catch {
       return fallback;
     }
@@ -180,7 +179,7 @@ router.get('/operacao', (req, res) => {
     chave_configurada: Boolean(process.env.RESEND_API_KEY), remetente_configurado: Boolean(process.env.EMAIL_FROM) },
     estoque: { reservas_ativas: reservasAtivadas(), integracao_fisica: 'aguardando_formato' },
     eventos_email: Object.keys(notifications.EVENTS), versao: 1,
-    ...operationStatus(), databaseProject });
+    ...operationStatus(), databaseProject, seguranca: adminSecurityStatus() });
 });
 
 router.post('/operacao/teste-email', async (req, res) => {
