@@ -16,13 +16,14 @@ function loadRoute(currentOrder, conflict = false) {
     module: { exports: {} }, process: { env: {} }, URL, Date,
     require: name => {
       if (name === 'express') return { Router: () => router };
+      if (name.endsWith('/adminDatabase')) return require('../src/services/adminDatabase');
       if (name.includes('notificacoes')) return { notificarPedido: async (...args) => notifications.push(args) };
       return { requireAdmin() {} };
     },
     fetch: async (url, options = {}) => {
       calls.push({ url, ...options });
       const data = options.method === 'PATCH' ? (conflict ? [] : [{ id: 1, ...JSON.parse(options.body) }]) : (currentOrder ? [currentOrder] : []);
-      return { ok: true, text: async () => JSON.stringify(data) };
+      return { ok: true, text: async () => JSON.stringify(data),headers:{get:()=>data.length?`0-${data.length-1}/${data.length}`:'*/0'} };
     },
   });
   return { route: routes.get('patch /pedidos/:id'), calls, notifications };

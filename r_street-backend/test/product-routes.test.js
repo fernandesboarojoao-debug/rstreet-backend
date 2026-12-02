@@ -13,11 +13,12 @@ function loadRoutes(reply = () => ({ ok: true, data: [] })) {
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/routes/produtos.js'), 'utf8'), {
     module: { exports: {} }, process: { env: {} }, URL, Buffer,
-    require: name => name === 'express' ? { Router: () => router } : name === 'node:crypto' ? require(name) : { requireAdmin() {} },
+    require: name => name === 'express' ? { Router: () => router } : name === 'node:crypto' ? require(name) : name.endsWith('/adminDatabase') ? require('../src/services/adminDatabase') : { requireAdmin() {} },
     fetch: async (url, options = {}) => {
       calls.push({ url, ...options });
       const response = reply(url, options);
-      return { ok: response.ok, text: async () => JSON.stringify(response.data) };
+      const size = Array.isArray(response.data) ? response.data.length : 0;
+      return { ok: response.ok, text: async () => JSON.stringify(response.data), headers:{get:()=>size?`0-${size-1}/${size}`:'*/0'} };
     },
   });
   return { routes, calls };

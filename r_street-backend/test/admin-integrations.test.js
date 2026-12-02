@@ -16,13 +16,14 @@ function setup(order) {
     module: { exports: {} }, process: { env: {} }, URL, URLSearchParams, Date,
     require(name) {
       if (name === 'express') return { Router: () => router };
+      if (name.endsWith('/adminDatabase')) return require('../src/services/adminDatabase');
       if (name.includes('adminAuth')) return { requireAdmin: auth };
       if (name.includes('notificacoes')) return notifications;
       if (name.includes('reservas')) return { reservasAtivadas: () => true };
       if (name.endsWith('/db')) return { buscarPedido: async () => order, buscarItensPedido: async () => [{ produto_id: 1, produto_variante_id: 11, nome_produto: 'Cinto', cor: 'Preto', tamanho: 'M', quantidade: 2 }] };
       return {};
     },
-    fetch: async () => ({ ok: true, text: async () => JSON.stringify([{ id: 1, referencia: 'REF-1' }]) })
+    fetch: async () => ({ ok: true, headers:{get:()=> '0-0/1'}, text: async () => JSON.stringify([{ id: 1, referencia: 'REF-1' }]) })
   });
   return { routes, protectedRouter, notifications, sends: () => sends };
 }

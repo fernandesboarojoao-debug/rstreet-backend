@@ -3,27 +3,17 @@ const express = require('express');
 const crypto = require('node:crypto');
 const router  = express.Router();
 const { requireAdmin } = require('../middleware/adminAuth');
+const { createAdminDatabase, withDeadline, WRITE_TIMEOUT_MS } = require('../services/adminDatabase');
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_KEY;
 const IMAGE_BUCKET = 'product-images';
+const adminDatabase = createAdminDatabase({ url: SUPABASE_URL, key: SUPABASE_KEY, fetchImpl: (...args) => fetch(...args) });
 
 router.use(requireAdmin);
 
 async function sb(path, opts = {}) {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1${path}`, {
-    ...opts,
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: 'Bearer ' + SUPABASE_KEY,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-      ...(opts.headers || {}),
-    },
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(text);
-  return text ? JSON.parse(text) : null;
+  return adminDatabase(path, opts);
 }
 
 function parseSbErrorMessage(message = '') {
@@ -222,8 +212,10 @@ function parseMediaDataUrl(dataUrl, name = '') {
 }
 
 async function uploadStorageObject(path, buffer, mime) {
+  return withDeadline(WRITE_TIMEOUT_MS, null, async signal => {
   const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${IMAGE_BUCKET}/${path}`, {
     method: 'POST',
+    signal, redirect: 'error',
     headers: {
       apikey: SUPABASE_KEY,
       Authorization: 'Bearer ' + SUPABASE_KEY,
@@ -236,6 +228,7 @@ async function uploadStorageObject(path, buffer, mime) {
   const text = await res.text();
   if (!res.ok) throw new Error(text);
   return `${SUPABASE_URL}/storage/v1/object/public/${IMAGE_BUCKET}/${path}`;
+  }, true);
 }
 
 // GET /api/produtos — lista todos

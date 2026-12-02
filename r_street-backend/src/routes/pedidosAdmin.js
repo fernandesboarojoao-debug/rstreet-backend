@@ -10,9 +10,11 @@ const { safeTrackingUrl } = require('../services/trackingUrl');
 const { reservasAtivadas } = require('../services/reservas');
 const { operationStatus } = require('../middleware/maintenance');
 const { validateTestEmail, sendTestEmail } = require('../services/testEmail');
+const { createAdminDatabase } = require('../services/adminDatabase');
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_KEY;
+const adminDatabase = createAdminDatabase({ url: SUPABASE_URL, key: SUPABASE_KEY, fetchImpl: (...args) => fetch(...args) });
 
 router.use(requireAdmin);
 
@@ -52,19 +54,16 @@ function cleanPublicUrl(value, fallback = null, maxLength = 1000) {
 }
 
 async function sb(path, opts = {}) {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1${path}`, {
-    ...opts,
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: 'Bearer ' + SUPABASE_KEY,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-      ...(opts.headers || {}),
-    },
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(text);
-  return text ? JSON.parse(text) : null;
+  return adminDatabase(path, opts);
+}
+
+async function productsByIds(ids, columns) {
+  const products = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const rows = await sb(`/produtos?id=in.(${ids.slice(i, i + 100).join(',')})&select=${columns}`);
+    products.push(...rows);
+  }
+  return products;
 }
 
 // GET /api/admin/pedidos — lista todos os pedidos
@@ -146,7 +145,7 @@ router.get('/avaliacoes', async (req, res) => {
   const data = await sb('/avaliacoes_produtos?select=*&order=criado_em.desc');
   const reviews = data || [];
   const ids = [...new Set(reviews.map(item => Number(item.produto_id)).filter(Number.isInteger))];
-  const products = ids.length ? await sb(`/produtos?id=in.(${ids.join(',')})&select=id,nome`) : [];
+  const products = await productsByIds(ids, 'id,nome');
   const names = new Map((products || []).map(item => [Number(item.id), item.nome]));
   res.json(reviews.map(item => ({ ...item, produto_nome: names.get(Number(item.produto_id)) || `Produto #${item.produto_id}` })));
 });
@@ -213,7 +212,7 @@ router.get('/pedidos/:id/integracao', async (req, res) => {
   if (pedido.status !== 'pago') return res.status(409).json({ erro: 'A exportação de venda exige pagamento confirmado.' });
   const items = await db.buscarItensPedido(id);
   const ids = [...new Set(items.map(item => Number(item.produto_id)).filter(Number.isSafeInteger))];
-  const products = ids.length ? await sb(`/produtos?id=in.(${ids.join(',')})&select=id,referencia`) : [];
+  const products = await productsByIds(ids, 'id,referencia');
   const refs = new Map((products || []).map(product => [Number(product.id), product.referencia]));
   res.set('Cache-Control', 'no-store');
   res.json({ formato: 'rstreet.venda.v1', evento_id: `rstreet:pedido:${id}:pago`, pedido_id: id,

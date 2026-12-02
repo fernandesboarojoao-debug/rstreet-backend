@@ -140,7 +140,7 @@ app.get('/', (req, res) => {
 });
 
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', app: 'R Street Backend', release: '2026-12-01-admin-diagnostics', time: new Date().toISOString() });
+  res.json({ status: 'ok', app: 'R Street Backend', release: '2026-12-02-admin-lists-timeouts', time: new Date().toISOString() });
 });
 
 app.use((req, res) => {
